@@ -1,0 +1,73 @@
+name: eval
+
+# Two gates with different costs.
+#
+#   gate    Eval-set integrity and the abstention detector. No model, no key,
+#           no tokens — so it runs on every push and blocks the build.
+#   judged  The full RAGAS run. Spends judge tokens on every question, so it
+#           runs on a schedule and on demand rather than on every commit.
+#
+# Splitting them is the point: the cheap gate is the one that can run always,
+# and it covers the instrument the expensive gate depends on.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1"   # Mondays, 06:00 UTC
+
+jobs:
+  gate:
+    name: Eval-set integrity + abstention detector
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install test dependencies
+        run: pip install pytest
+      - name: Run gate
+        run: python -m pytest tests/ -q
+
+  judged:
+    name: RAGAS gate
+    needs: gate
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    env:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Report when no key is configured
+        if: env.OPENAI_API_KEY == ''
+        run: |
+          echo "### RAGAS gate skipped" >> "$GITHUB_STEP_SUMMARY"
+          echo "OPENAI_API_KEY is not set on this repository, so the judged metrics were not computed." >> "$GITHUB_STEP_SUMMARY"
+          echo "The eval-set integrity and abstention-detector gate still ran and passed." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install dependencies
+        if: env.OPENAI_API_KEY != ''
+        run: pip install -r requirements.txt
+
+      - name: Build the vector store
+        if: env.OPENAI_API_KEY != ''
+        run: python rag_pipeline.py rebuild
+
+      - name: Evaluate against pre-registered thresholds
+        if: env.OPENAI_API_KEY != ''
+        run: python rag_eval.py --out eval_results.json
+
+      - name: Upload run record
+        if: always() && env.OPENAI_API_KEY != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-results
+          path: eval_results.json
+          if-no-files-found: warn

@@ -1,83 +1,195 @@
 """
-rag_eval.py  —  RAGAS Evaluation for the RAG Pipeline
-=======================================================
+rag_eval.py  —  Evaluation harness for the RAG pipeline
+========================================================
+Two layers, because they need different things to run:
+
+  1. Abstention  Deterministic. Asks whether the system declines the questions
+                 the corpus cannot answer, and answers the ones it can. Needs
+                 the chain (so, an OpenAI key) but no LLM judge.
+  2. RAGAS       faithfulness, answer_relevancy, context_precision,
+                 context_recall — computed on the answerable subset only,
+                 because scoring faithfulness on a question whose correct
+                 answer is "I don't know" measures nothing.
+
+Both are gated by pre-registered thresholds in evals/thresholds.py. The process
+exits non-zero when a gate fails, so CI can use this as a build gate rather than
+a report someone reads.
+
 Usage:
-    python rag_eval.py
+    python rag_eval.py                    # abstention + RAGAS
+    python rag_eval.py --abstention-only  # skip the LLM judge
+    python rag_eval.py --out results.json
 
 Requires:
     - Vector store already built (run rag_pipeline.py first)
     - OPENAI_API_KEY in .env
 """
 
+from __future__ import annotations
+
+import argparse
+import json
+import sys
 import warnings
+from pathlib import Path
+
 warnings.filterwarnings("ignore")
 
 from dotenv import load_dotenv
+
 load_dotenv()
 
-from datasets import Dataset
-from ragas import evaluate
-from ragas.metrics import faithfulness, context_precision
-
-from rag_pipeline import load_vectorstore, build_rag_chain, ask
-
-EVAL_QUESTIONS = [
-    {
-        "question": "What is LCEL and how does it work?",
-        "ground_truth": "LCEL (LangChain Expression Language) is a way to compose chains using the pipe operator to connect components like retriever, prompt, LLM, and output parser.",
-    },
-    {
-        "question": "What environment variables does LangSmith need?",
-        "ground_truth": "LangSmith requires LANGCHAIN_TRACING_V2=true, LANGCHAIN_API_KEY, and LANGCHAIN_PROJECT environment variables.",
-    },
-    {
-        "question": "How does RAGAS measure faithfulness?",
-        "ground_truth": "RAGAS measures faithfulness by checking whether every claim in the answer is supported by the retrieved context. A score of 1.0 means fully grounded.",
-    },
-    {
-        "question": "What is a MemorySaver in LangGraph?",
-        "ground_truth": "MemorySaver is a built-in checkpointer in LangGraph that stores graph state in memory, allowing threads to maintain context across multiple invocations.",
-    },
-]
+from evals.abstention import is_abstention, score_abstention
+from evals.eval_set import ANSWERABLE, EVAL_SET
+from evals.thresholds import check as check_thresholds
 
 
-def build_eval_dataset(chain, retriever) -> Dataset:
-    rows = []
-    for item in EVAL_QUESTIONS:
-        result = ask(chain, retriever, item["question"])
-        source_docs = retriever.invoke(item["question"])
-        rows.append({
-            "question": item["question"],
-            "answer": result["answer"],
-            "contexts": [d.page_content for d in source_docs],
-            "ground_truth": item["ground_truth"],
-        })
-    return Dataset.from_list(rows)
+def run_chain_over_eval_set(chain, retriever) -> list[dict]:
+    """Answer every eval question and capture what was retrieved."""
+    records: list[dict] = []
+    for i, item in enumerate(EVAL_SET, 1):
+        question = item["question"]
+        print(f"  [{i:>2}/{len(EVAL_SET)}] {item['id']}  {question[:58]}")
+        result = ask_safely(chain, retriever, question)
+        records.append(
+            {
+                "id": item["id"],
+                "category": item["category"],
+                "expected_behavior": item["expected_behavior"],
+                "question": question,
+                "ground_truth": item.get("ground_truth"),
+                "answer": result["answer"],
+                "contexts": result["contexts"],
+                "abstained": is_abstention(result["answer"]),
+            }
+        )
+    return records
 
 
-def run_ragas(dataset: Dataset):
-    result = evaluate(dataset, metrics=[faithfulness, context_precision])
-    return result.to_pandas()
+def ask_safely(chain, retriever, question: str) -> dict:
+    """One question through the chain, keeping the retrieved chunk text."""
+    source_docs = retriever.invoke(question)
+    answer = chain.invoke(question)
+    return {
+        "answer": answer,
+        "contexts": [d.page_content for d in source_docs],
+    }
+
+
+def run_ragas(records: list[dict]) -> dict:
+    """RAGAS on the answerable subset. Returns {} if RAGAS is unavailable."""
+    try:
+        from datasets import Dataset
+        from ragas import evaluate
+        from ragas.metrics import (
+            answer_relevancy,
+            context_precision,
+            context_recall,
+            faithfulness,
+        )
+    except ImportError as exc:  # pragma: no cover - depends on environment
+        print(f"  RAGAS unavailable ({exc}); skipping judged metrics.")
+        return {}
+
+    subset = [r for r in records if r["category"] == ANSWERABLE]
+    print(f"  Scoring {len(subset)} answerable items (abstentions excluded by design).")
+
+    dataset = Dataset.from_list(
+        [
+            {
+                "question": r["question"],
+                "answer": r["answer"],
+                "contexts": r["contexts"],
+                "ground_truth": r["ground_truth"],
+            }
+            for r in subset
+        ]
+    )
+
+    result = evaluate(
+        dataset,
+        metrics=[faithfulness, answer_relevancy, context_precision, context_recall],
+    )
+    frame = result.to_pandas()
+
+    scores: dict[str, float] = {}
+    for name in ("faithfulness", "answer_relevancy", "context_precision", "context_recall"):
+        if name in frame.columns:
+            scores[name] = float(frame[name].mean())
+    return scores
+
+
+def report(metrics: dict, abstention: dict) -> None:
+    print("\n=== Abstention (no LLM judge) ===")
+    print(
+        f"  abstention_recall     {_fmt(abstention['abstention_recall'])}"
+        f"   ({abstention['n_abstained_correctly']}/{abstention['n_should_abstain']}"
+        " correctly declined)"
+    )
+    print(
+        f"  false_abstention_rate {_fmt(abstention['false_abstention_rate'])}"
+        f"   ({abstention['n_false_abstentions']}/{abstention['n_should_answer']}"
+        " wrongly declined)"
+    )
+    if abstention["fabricated_ids"]:
+        print(f"  answered anyway: {', '.join(abstention['fabricated_ids'])}")
+    if abstention["false_abstention_ids"]:
+        print(f"  declined wrongly: {', '.join(abstention['false_abstention_ids'])}")
+
+    judged = {k: v for k, v in metrics.items() if k not in abstention}
+    if judged:
+        print("\n=== RAGAS (answerable subset) ===")
+        for name, value in judged.items():
+            print(f"  {name:<20} {value:.3f}")
+
+
+def _fmt(value) -> str:
+    return "  n/a" if value is None else f"{value:.3f}"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--abstention-only", action="store_true",
+                        help="skip the RAGAS judge (no judge tokens spent)")
+    parser.add_argument("--out", default="eval_results.json",
+                        help="where to write the full run record")
+    args = parser.parse_args()
+
+    from rag_pipeline import build_rag_chain, load_vectorstore
+
+    print("Loading vector store...")
+    vectorstore = load_vectorstore()
+    chain, retriever = build_rag_chain(vectorstore)
+
+    print(f"Running {len(EVAL_SET)} eval questions...")
+    records = run_chain_over_eval_set(chain, retriever)
+
+    abstention = score_abstention(records)
+    metrics: dict = dict(abstention)
+
+    if not args.abstention_only:
+        print("\nRunning RAGAS...")
+        metrics.update(run_ragas(records))
+
+    report(metrics, abstention)
+
+    failures = check_thresholds(metrics)
+    Path(args.out).write_text(
+        json.dumps({"metrics": metrics, "failures": failures, "records": records},
+                   indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    print(f"\nWrote {args.out}")
+
+    if failures:
+        print("\n=== GATE FAILED ===")
+        for failure in failures:
+            print(f"  {failure}")
+        return 1
+
+    print("\n=== GATE PASSED ===")
+    return 0
 
 
 if __name__ == "__main__":
-    print("Loading vector store...")
-    vs = load_vectorstore()
-    chain, retriever = build_rag_chain(vs)
-
-    print("Building evaluation dataset (4 questions)...")
-    dataset = build_eval_dataset(chain, retriever)
-
-    print("Running RAGAS evaluation...")
-    scores = run_ragas(dataset)
-
-    print(f"\nColumns: {scores.columns.tolist()}")
-    print("\n=== RAGAS Scores ===")
-    metric_cols = [c for c in scores.columns if c in ("faithfulness", "context_precision")]
-    id_col = next((c for c in ("question", "user_input") if c in scores.columns), None)
-    show_cols = ([id_col] if id_col else []) + metric_cols
-    print(scores[show_cols].to_string(index=False))
-
-    print("\n=== Averages ===")
-    for col in metric_cols:
-        print(f"  {col}: {scores[col].mean():.3f}")
+    sys.exit(main())
