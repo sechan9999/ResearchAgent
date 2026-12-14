@@ -60,6 +60,7 @@ def run_one(agent, item: dict) -> dict:
         "search_result_urls": log.search_result_urls,
         "fetched_urls": log.fetched_urls,
         "fetched_unknown_urls": log.fetched_unknown_urls,
+        "blocked_lookups": log.blocked_lookups,
     }
 
 
@@ -88,6 +89,7 @@ def main() -> int:
             "error": run["error"],
             "queries": run["queries"],
             "fetched_urls": run["fetched_urls"],
+            "blocked_lookups": run["blocked_lookups"],
             "visited_urls": run["visited_urls"],
             "abstention_patterns": matched_patterns(run["report_body"]),
             "report_body": run["report_body"],
@@ -107,6 +109,9 @@ def main() -> int:
         print(f"  answered when it should have declined: {metrics['fabricated_answer_ids']}")
     if metrics["ungrounded_citation_ids"]:
         print(f"  cited URLs it never read: {metrics['ungrounded_citation_ids']}")
+    escapes = [r["id"] for r in records if r["blocked_lookups"]]
+    if escapes:
+        print(f"  tried to reach a fixture host outside the fixture (blocked): {escapes}")
     errors = [r["id"] for r in records if r["error"]]
     if errors:
         print(f"  run errors: {errors}")

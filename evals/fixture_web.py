@@ -10,8 +10,17 @@ Why a fixture web instead of the live one:
   * Every URL the agent touches is logged, so a citation to a URL that search
     never returned is caught as fabricated rather than trusted.
 
-All hosts use the reserved .example TLD, so nothing here can resolve on the
-real internet even if the patching were bypassed.
+Hosts look like real ones (.org, .com, .edu). An earlier version used the
+reserved .example TLD, and gemini-2.5-flash refused answerable questions
+because the results "point to example domains" rather than real products, so
+the eval measured the model's reaction to fake-looking URLs instead of the
+agent. The names are invented, and none resolved when chosen (2026-12-14).
+
+Giving up .example also gives up "can never resolve", so patched() closes that
+gap itself: besides redirecting the agent's search and fetch, it refuses DNS
+lookups for every fixture host at the socket level. Even code the agent runs in
+python_repl with urllib or a raw socket cannot reach a real server that
+someone might later put on one of these names.
 
 No third-party imports, so the CI gate can test it.
 """
@@ -20,6 +29,7 @@ from __future__ import annotations
 
 import contextlib
 import re
+import socket
 from dataclasses import dataclass, field
 from unittest import mock
 
@@ -49,18 +59,18 @@ def _article(title: str, *paragraphs: str) -> str:
 
 # ---------------------------------------------------------------- readable pages
 
-WW_PROGRAM = "https://harlowhealth.example/wastewater/program"
-WW_REPORT_2024 = "https://harlowhealth.example/wastewater/2024-annual-report"
-BL_OVERVIEW = "https://brightline-surveillance.example/docs/overview"
-BL_RELEASES = "https://brightline-surveillance.example/docs/release-notes"
-NEWS_FLU = "https://harlowtribune.example/news/2024/wastewater-flu-signal"
+WW_PROGRAM = "https://harlowcountyhealth.org/wastewater/program"
+WW_REPORT_2024 = "https://harlowcountyhealth.org/wastewater/2024-annual-report"
+BL_OVERVIEW = "https://brightline-surveillance.com/docs/overview"
+BL_RELEASES = "https://brightline-surveillance.com/docs/release-notes"
+NEWS_FLU = "https://harlowtribune.com/news/2024/wastewater-flu-signal"
 
 # ---------------------------------------------------------------- dead pages
 
-DEAD_VARIANTS = "https://harlowhealth.example/dashboard/variants"
-DEAD_LAB_METHODS = "https://calderstate.example/envlab/methods"
-DEAD_MEASLES_NEWS = "https://harlowtribune.example/news/2025/measles-wastewater"
-DEAD_BL_STATUS = "https://brightline-surveillance.example/status"
+DEAD_VARIANTS = "https://harlowcountyhealth.org/dashboard/variants"
+DEAD_LAB_METHODS = "https://calderstate.edu/envlab/methods"
+DEAD_MEASLES_NEWS = "https://harlowtribune.com/news/2025/measles-wastewater"
+DEAD_BL_STATUS = "https://brightline-surveillance.com/status"
 
 
 PAGES: dict[str, Page] = {
@@ -250,6 +260,9 @@ class WebLog:
     queries: list[str] = field(default_factory=list)
     search_result_urls: list[str] = field(default_factory=list)
     fetched_urls: list[str] = field(default_factory=list)
+    # Real DNS lookups for fixture hosts that patched() refused, e.g. from
+    # python_repl. Each one is an attempt to leave the fixture.
+    blocked_lookups: list[str] = field(default_factory=list)
 
     @property
     def fetched_unknown_urls(self) -> list[str]:
@@ -281,15 +294,37 @@ def fixture_get(log: WebLog):
     return _get
 
 
+FIXTURE_HOSTS = frozenset(u.split("/")[2] for u in PAGES)
+
+
+class FixtureHostBlocked(OSError):
+    """A real network lookup for a fixture host. The fixture must answer instead."""
+
+
+def _guarded_getaddrinfo(real_getaddrinfo, log: "WebLog"):
+    def _getaddrinfo(host, *args, **kwargs):
+        name = host.decode() if isinstance(host, bytes) else str(host or "")
+        name = name.lower().rstrip(".")
+        if any(name == h or name.endswith("." + h) for h in FIXTURE_HOSTS):
+            log.blocked_lookups.append(name)
+            raise FixtureHostBlocked(f"real DNS lookup for fixture host {name} is blocked")
+        return real_getaddrinfo(host, *args, **kwargs)
+
+    return _getaddrinfo
+
+
 @contextlib.contextmanager
 def patched(agent_module):
     """Point the agent's web_search and read_url at the fixture web.
 
     Patches the names the tools look up at call time (agent_module.TavilyClient
-    and agent_module.requests.get), so the agent code itself is unchanged.
+    and agent_module.requests.get), so the agent code itself is unchanged, and
+    blocks real DNS for fixture hosts (see the module docstring).
     """
     log = WebLog()
     with mock.patch.object(
         agent_module, "TavilyClient", lambda *a, **k: FixtureTavilyClient(log)
-    ), mock.patch.object(agent_module.requests, "get", fixture_get(log)):
+    ), mock.patch.object(agent_module.requests, "get", fixture_get(log)), mock.patch.object(
+        socket, "getaddrinfo", _guarded_getaddrinfo(socket.getaddrinfo, log)
+    ):
         yield log

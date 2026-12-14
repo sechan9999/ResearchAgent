@@ -124,9 +124,15 @@ different ways (it searches, decides what to read, and cites URLs), so it has
 its own set, `evals/agent_eval_set.py`, run by `agent_eval.py`.
 
 It runs on a **fixture web** (`evals/fixture_web.py`) rather than the live one:
-nine fictional pages on reserved `.example` hosts, served through the agent's
-own `web_search` and `read_url` tools by patching the search client and
-`requests.get`. That buys three things. Scores are comparable week to week.
+nine fictional pages on realistic-looking invented hosts (`harlowcountyhealth.org`,
+`harlowtribune.com`, `calderstate.edu`, `brightline-surveillance.com`), served
+through the agent's own `web_search` and `read_url` tools by patching the search
+client and `requests.get`. While the eval runs, real DNS lookups for those
+hosts are refused at the socket level. So even code the agent runs in
+`python_repl` cannot reach a real server that someone might later put on one of
+these names. (An earlier version used reserved `.example` hosts; Gemini then
+refused answerable questions because the results looked like placeholders.)
+That buys three things. Scores are comparable week to week.
 Every entity is invented, so the model cannot answer from memory and an
 "unanswerable" item stays unanswerable. And every URL the agent touches is
 logged, so a citation can be checked against what was actually read.
