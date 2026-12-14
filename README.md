@@ -153,6 +153,38 @@ The detector was first written against gpt-4o-mini. On Gemini it missed a bare
 and 0.55 before the fix. The new phrasings are pinned in the unit tests, with
 short genuine answers such as *LangChain* that must not fire.
 
+### Prompt v2
+
+The baseline above used the first prompt, which ended *If unsure, say so.*
+The current prompt drops that sentence, asks for complete sentences, and says
+that a question placing a feature in a different product than the context does
+should get *the context does not say*. Five runs:
+
+| Metric | Baseline (5 runs) | Prompt v2 (5 runs) |
+|---|---|---|
+| abstention_recall | 0.75 to 0.95 | 0.95 to 1.00 |
+| false_abstention_rate | 0 | 0.045 (A17, every run) |
+| faithfulness | 0.992 to 1.000 | 0.985 |
+| answer_relevancy | 0.836 to 0.856 | 0.842 to 0.847 |
+| context_precision | 0.962 | 0.962 to 0.970 |
+| context_recall | 1.000 | 1.000 |
+| C05 fabricated | 5 of 5 | 1 of 5 |
+| Prompt echo | 7 of 210 | 0 of 210 |
+
+This is a trade, not a pure win. v2 catches about one more trap per run and
+pays with one over-cautious answer per run: A17, *How does RAGAS measure
+faithfulness?*, now opens with *The context does not say how*, then gives the
+right answer. The detector counts a disclaimer before an answer as a refusal,
+so it scores as a false abstention. For a system where an invented answer costs
+more than a hedged one, v2 is the better default.
+
+The rewrite was made after seeing which traps failed, so these 42 questions are
+no longer a clean test of it. A fresh set of traps it was never tuned against
+would be.
+
+An intermediate version told the model to reply with the answer itself; that
+made answers terse (answer_relevancy 0.74 to 0.77) and was dropped.
+
 ### The research agent has its own trap set
 
 The 42 questions above test the RAG pipeline. The LangGraph agent fails in
