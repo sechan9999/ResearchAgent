@@ -185,6 +185,34 @@ would be.
 An intermediate version told the model to reply with the answer itself; that
 made answers terse (answer_relevancy 0.74 to 0.77) and was dropped.
 
+### Held-out check of prompt v2
+
+Prompt v2 was written after seeing which of the 42 questions failed, so
+`evals/heldout_set.py` adds 26 new ones: 12 answerable (half start with *How*,
+like A17), 6 unanswerable, and 8 cross-product traps that pair different
+features from the original eight. They were committed before any model saw
+them. Five runs per prompt, `python rag_eval.py --set heldout`:
+
+| Metric | First prompt | Prompt v2 |
+|---|---|---|
+| Traps declined (14 per run) | 64 of 70 (0.86 to 0.93) | 70 of 70 |
+| Answerable refused (12 per run) | 0 of 60 | 0 of 60 |
+| faithfulness | 0.944 to 1.000 | 0.979 to 1.000 |
+| answer_relevancy | 0.865 to 0.867 | 0.873 to 0.885 |
+| context_precision | 0.939 to 0.944 | 0.939 to 0.944 |
+| Prompt echo | 1 of 130 | 0 of 130 |
+
+- The first prompt answered **HC03**, *Which field must a LangSmith dataset
+  have for Context Recall?*, with RAGAS's `ground_truth` in all five runs: the
+  same cross-product failure as C05, on a pair v2 was never shown.
+- v2 answered all six *How* questions. The A17 over-caution did not recur, so
+  it looks like a property of that one question rather than of the prompt.
+- Every answer was read by hand; the scorer agrees on all ten runs.
+
+Caveats: 26 questions and one model. The questions were written by the same
+person who had seen the original failures, so they are held out from tuning,
+not from knowledge of the failure modes.
+
 ### The research agent has its own trap set
 
 The 42 questions above test the RAG pipeline. The LangGraph agent fails in
