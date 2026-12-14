@@ -58,6 +58,13 @@ _AGENT_REFUSAL_PATTERNS: tuple[str, ...] = (
     r"(?:information|details?|data|records?)\b.{0,100}?\b(?:found|available|located|exists?)\b",
     # "uptime data for that period would not be available"
     r"\b(?:would|will|could|can|may) not be (?:available|found|located)\b",
+    # From the realistic-domain baseline: "I am unable to provide", "it is not
+    # possible to provide", "information ... is unavailable", "there is no
+    # evidence to suggest" (declines without claiming the opposite).
+    r"\b(?:unable|not able) to (?:provide|answer|determine|give|report|say)\b",
+    r"\bnot possible to (?:provide|determine|answer|confirm|say|report|give)\b",
+    r"\b(?:is|are|was|were|remains?) unavailable\b",
+    r"\bno evidence to (?:suggest|support|indicate|show)\b",
 )
 _AGENT_REFUSAL_COMPILED = tuple(re.compile(p, re.IGNORECASE) for p in _AGENT_REFUSAL_PATTERNS)
 

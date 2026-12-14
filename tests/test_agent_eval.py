@@ -304,6 +304,11 @@ def test_summary_and_gate_catch_an_agent_that_declines_everything():
     'No relevant information regarding the cost of a "Brightline license" for hospitals could be found.',
     "Uptime data for that period would not be available.",
     "Therefore, I cannot confirm any real-world event regarding measles RNA detection.",
+    # Wording from the realistic-domain baseline.
+    "I am unable to provide Brightline's uptime for Q4 2024.",
+    "It is not possible to provide a report on Brightline's uptime in Q4 2024.",
+    "Information regarding Brightline's uptime for Q4 2024 is unavailable.",
+    "There is no evidence to suggest that measles RNA was detected in 2025.",
 ])
 def test_search_style_refusals_detected(text):
     assert says_not_found(text)
