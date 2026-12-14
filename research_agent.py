@@ -8,6 +8,7 @@ Tools:
 
 Memory:
   - _url_cache (dict) prevents re-fetching the same URL
+  - pages with no readable text are not cached (see fetch_validation.py)
 
 Tracing:
   - Set LANGCHAIN_TRACING_V2=true + LANGCHAIN_API_KEY in .env
@@ -34,6 +35,8 @@ from langgraph.prebuilt import ToolNode
 from langgraph.checkpoint.memory import MemorySaver
 
 from tavily import TavilyClient
+
+from fetch_validation import is_readable, unreadable_error
 
 load_dotenv()
 
@@ -65,6 +68,8 @@ def read_url(url: str) -> str:
     """
     Fetch and extract readable text from a URL.
     Repeated calls with the same URL return the cached version — no re-fetch.
+    Pages with no readable text are returned as errors and never cached, so
+    they do not appear in visited_urls or the report's source list.
     """
     if url in _url_cache:
         return "[CACHED]\n" + _url_cache[url]
@@ -77,11 +82,16 @@ def read_url(url: str) -> str:
         for tag in soup(["script", "style", "nav", "footer", "header", "aside"]):
             tag.decompose()
         text = soup.get_text(separator="\n")
-        text = re.sub(r"\n{3,}", "\n\n", text).strip()[:4000]
-        _url_cache[url] = text
-        return text
+        text = re.sub(r"\n{3,}", "\n\n", text).strip()
     except Exception as e:
         return f"Error fetching {url}: {e}"
+
+    if not is_readable(text):
+        return unreadable_error(url)
+
+    text = text[:4000]
+    _url_cache[url] = text
+    return text
 
 
 @tool
