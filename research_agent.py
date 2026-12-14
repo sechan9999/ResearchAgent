@@ -20,6 +20,7 @@ import re
 import io
 import contextlib
 import uuid
+from datetime import date
 from typing import Annotated, TypedDict
 
 import requests
@@ -158,9 +159,19 @@ Rules:
 # 5. GRAPH NODES
 # ──────────────────────────────────────────────
 
+def system_prompt(today: date | None = None) -> str:
+    """SYSTEM_PROMPT plus today's date.
+
+    Without it the model falls back on its training cutoff and treats recent
+    events as "not yet occurred", refusing questions that its sources answer.
+    """
+    today = today or date.today()
+    return f"Today's date is {today.isoformat()}.\n\n{SYSTEM_PROMPT}"
+
+
 def agent_node(state: AgentState) -> dict:
     """LLM chooses the next tool call or produces the final answer."""
-    messages = [SystemMessage(content=SYSTEM_PROMPT)] + state["messages"]
+    messages = [SystemMessage(content=system_prompt())] + state["messages"]
     response = llm_with_tools.invoke(messages)
     return {"messages": [response]}
 
