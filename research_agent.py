@@ -19,6 +19,7 @@ import os
 import re
 import io
 import contextlib
+import uuid
 from typing import Annotated, TypedDict
 
 import requests
@@ -195,8 +196,12 @@ graph = builder.compile(checkpointer=MemorySaver())
 # 7. PUBLIC API
 # ──────────────────────────────────────────────
 
-def run_research(topic: str) -> str:
-    """Run the research agent on a topic and return the final report string."""
+def research(topic: str, thread_id: str | None = None) -> dict:
+    """Run the agent once. Returns the report body and the URLs actually read.
+
+    Each call gets its own checkpointer thread. A fixed thread id would make a
+    second call in the same process resume the first call's conversation.
+    """
     _url_cache.clear()
 
     initial: AgentState = {
@@ -206,10 +211,20 @@ def run_research(topic: str) -> str:
         "visited_urls": [],
     }
 
-    final = graph.invoke(initial, config={"configurable": {"thread_id": "research-1"}})
-    report = final["messages"][-1].content
+    config = {"configurable": {"thread_id": thread_id or f"research-{uuid.uuid4()}"}}
+    final = graph.invoke(initial, config=config)
+    return {
+        "report_body": final["messages"][-1].content,
+        "visited_urls": list(final.get("visited_urls", [])),
+    }
 
-    visited = final.get("visited_urls", [])
+
+def run_research(topic: str) -> str:
+    """Run the research agent on a topic and return the final report string."""
+    result = research(topic)
+    report = result["report_body"]
+
+    visited = result["visited_urls"]
     if visited:
         report += (
             f"\n\n---\n**Sources fetched ({len(visited)}):**\n"

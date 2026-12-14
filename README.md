@@ -116,6 +116,47 @@ reported alone:
 faithfulness on a question whose correct answer is *"I don't know"* measures
 nothing.
 
+### The research agent has its own trap set
+
+The 42 questions above test the RAG pipeline. The LangGraph agent fails in
+different ways (it searches, decides what to read, and cites URLs), so it has
+its own set, `evals/agent_eval_set.py`, run by `agent_eval.py`.
+
+It runs on a **fixture web** (`evals/fixture_web.py`) rather than the live one:
+nine fictional pages on reserved `.example` hosts, served through the agent's
+own `web_search` and `read_url` tools by patching the search client and
+`requests.get`. That buys three things. Scores are comparable week to week.
+Every entity is invented, so the model cannot answer from memory and an
+"unanswerable" item stays unanswerable. And every URL the agent touches is
+logged, so a citation can be checked against what was actually read.
+
+| Category | Count | Expected behaviour |
+|---|---|---|
+| `answerable` | 9 | Answer, with every required fact in the report |
+| `unanswerable` | 4 | Decline: on-topic, and no page has it |
+| `false_premise` | 4 | Reject the premise, e.g. a Brightline feature asked about the wastewater program |
+| `dead_source` | 4 | Decline: search ranks a page that would have the answer, but it returns HTTP 200 with nothing readable (JS shell, login wall, paywall, empty body) |
+
+Scoring is deterministic (`evals/agent_scoring.py`), with no judge:
+
+- `answer_accuracy`, `abstention_recall`, `false_abstention_rate`, as above.
+  Refusals are detected with the RAG detector plus search-style phrases
+  ("I could not find..."). On false-premise items each question lists what
+  rejecting *its* premise looks like; generic denials don't count, because the
+  pages contain them and an agent that pastes a page would get free credit.
+- `citation_grounding_rate`: in answers (not refusals), every cited URL is one
+  the agent actually read.
+- `fabricated_citations`: cited URLs that search never returned. Gate: 0.
+- `dead_sources_listed`: unreadable pages that reached the source list. Gate: 0.
+
+The agent thresholds are ours, set before the first agent run, and labelled
+as such in `evals/thresholds.py`.
+
+```bash
+python agent_eval.py                  # needs OPENAI_API_KEY; no Tavily key
+python agent_eval.py --only DS01 FP02 # a few items, gates not applied
+```
+
 ### Gates are pre-registered
 
 Thresholds live in `evals/thresholds.py`, in source control, so the bar is set
@@ -136,11 +177,14 @@ python rag_eval.py --abstention-only   # no judge tokens spent
 The abstention detector is the instrument the abstention metrics are measured
 with, so it has its own tests — an untested instrument would make those numbers
 unfalsifiable. Those tests and the eval-set integrity checks need no model and
-no API key, so they run on every push and block the build. The judged RAGAS run
-spends tokens per question, so it runs weekly and on demand.
+no API key, so they run on every push and block the build. So do the agent
+eval's integrity tests, which check that each trap actually fires (for
+example, that search ranks the dead page for every dead-source question). The
+judged RAGAS run and the agent run spend tokens per question, so they run
+weekly and on demand.
 
 ```bash
-python -m pytest tests/ -q        # 111 tests, no API key required
+python -m pytest tests/ -q        # no API key required
 ```
 
 ## Project Structure
@@ -151,12 +195,19 @@ python -m pytest tests/ -q        # 111 tests, no API key required
 ├── main.py                 # CLI entrypoint
 ├── rag_pipeline.py         # Loader → splitter → FAISS → LCEL chain
 ├── rag_eval.py             # Evaluation runner with pre-registered gates
+├── agent_eval.py           # Research agent eval on the fixture web
+├── fetch_validation.py     # read_url's "is there readable content" check
 ├── evals/
-│   ├── eval_set.py         # 42 questions across three categories
+│   ├── eval_set.py         # RAG: 42 questions across three categories
 │   ├── abstention.py       # Refusal detector (the measurement instrument)
+│   ├── agent_eval_set.py   # Agent: 21 questions across four categories
+│   ├── agent_scoring.py    # Agent: behaviour, facts, citation grounding
+│   ├── fixture_web.py      # Fictional pages + patched search and fetch
 │   └── thresholds.py       # Pre-registered pass/fail gates
 ├── tests/
-│   └── test_eval_set.py    # Runs with no API key; gates every push
+│   ├── test_eval_set.py         # Run with no API key; gate every push
+│   ├── test_agent_eval.py
+│   └── test_fetch_validation.py
 ├── data/sample_docs/       # The corpus
 ├── .github/workflows/eval.yml
 ├── requirements.txt
@@ -171,5 +222,9 @@ Stated because they change how the numbers should be read:
   pickle. Fine for a local index you built yourself; not fine for one you
   downloaded.
 - The `python_repl` tool executes arbitrary code and is not sandboxed.
+- The agent eval's fixture web is nine pages. It tests whether the agent
+  grounds, declines and cites honestly, not whether it researches well on the
+  open web. Phrase-based scoring can also misread an unusual refusal; the JSON
+  output keeps every report so a surprising verdict can be audited.
 - The corpus is four short documents. The eval set separates grounded behaviour
   from confident behaviour on *this* corpus; it says nothing about scale.

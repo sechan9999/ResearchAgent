@@ -4,8 +4,9 @@ name: eval
 #
 #   gate    Eval-set integrity and the abstention detector. No model, no key,
 #           no tokens — so it runs on every push and blocks the build.
-#   judged  The full RAGAS run. Spends judge tokens on every question, so it
-#           runs on a schedule and on demand rather than on every commit.
+#   judged  The full RAGAS run, then the research agent on the fixture web
+#           (agent_eval.py). Both spend tokens on every question, so they run
+#           on a schedule and on demand rather than on every commit.
 #
 # Splitting them is the point: the cheap gate is the one that can run always,
 # and it covers the instrument the expensive gate depends on.
@@ -64,10 +65,16 @@ jobs:
         if: env.OPENAI_API_KEY != ''
         run: python rag_eval.py --out eval_results.json
 
+      - name: Evaluate the research agent on the fixture web
+        if: always() && env.OPENAI_API_KEY != ''
+        run: python agent_eval.py --out agent_eval_results.json
+
       - name: Upload run record
         if: always() && env.OPENAI_API_KEY != ''
         uses: actions/upload-artifact@v4
         with:
           name: eval-results
-          path: eval_results.json
+          path: |
+            eval_results.json
+            agent_eval_results.json
           if-no-files-found: warn
