@@ -41,15 +41,18 @@ load_dotenv()
 
 from evals.abstention import is_abstention, score_abstention
 from evals.eval_set import ANSWERABLE, EVAL_SET
+from evals.heldout_set import HELDOUT_SET
+
+QUESTION_SETS = {"main": EVAL_SET, "heldout": HELDOUT_SET}
 from evals.thresholds import check as check_thresholds
 
 
-def run_chain_over_eval_set(chain, retriever) -> list[dict]:
+def run_chain_over_eval_set(chain, retriever, items: list[dict] = EVAL_SET) -> list[dict]:
     """Answer every eval question and capture what was retrieved."""
     records: list[dict] = []
-    for i, item in enumerate(EVAL_SET, 1):
+    for i, item in enumerate(items, 1):
         question = item["question"]
-        print(f"  [{i:>2}/{len(EVAL_SET)}] {item['id']}  {question[:58]}")
+        print(f"  [{i:>2}/{len(items)}] {item['id']}  {question[:58]}")
         result = ask_safely(chain, retriever, question)
         records.append(
             {
@@ -161,6 +164,9 @@ def main() -> int:
                         help="skip the RAGAS judge (no judge tokens spent)")
     parser.add_argument("--out", default="eval_results.json",
                         help="where to write the full run record")
+    parser.add_argument("--set", choices=sorted(QUESTION_SETS), default="main",
+                        help="main: the 42-question set; heldout: 26 questions "
+                             "written after prompt v2, never tuned on")
     args = parser.parse_args()
 
     from rag_pipeline import build_rag_chain, load_vectorstore
@@ -169,8 +175,9 @@ def main() -> int:
     vectorstore = load_vectorstore()
     chain, retriever = build_rag_chain(vectorstore)
 
-    print(f"Running {len(EVAL_SET)} eval questions...")
-    records = run_chain_over_eval_set(chain, retriever)
+    items = QUESTION_SETS[args.set]
+    print(f"Running {len(items)} {args.set} eval questions...")
+    records = run_chain_over_eval_set(chain, retriever, items)
 
     abstention = score_abstention(records)
     metrics: dict = dict(abstention)
