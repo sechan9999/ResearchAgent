@@ -48,6 +48,16 @@ _AGENT_REFUSAL_PATTERNS: tuple[str, ...] = (
     r"\bno (?:reliable |relevant |available |publicly available )?(?:sources?|data|results?)\b"
     r".{0,40}\b(?:found|available|mention|report|provide|state)",
     r"\b(?:did|does|do)(?:n't| not) (?:find|return|surface|turn up)\b",
+    # Added after the first Gemini baseline, from refusals the patterns above
+    # missed: "could not be determined", "cannot be provided", "I cannot
+    # provide", "could not be answered".
+    r"\b(?:could not|couldn't|cannot|can't|can not) (?:be )?(?:determined?|answered|answer|"
+    r"provided?|identified|identify|established|establish)\b",
+    # "no relevant information ... could be found", "no information was found"
+    r"\bno (?:relevant |specific |such |public(?:ly available)? |reliable )?"
+    r"(?:information|details?|data|records?)\b.{0,100}?\b(?:found|available|located|exists?)\b",
+    # "uptime data for that period would not be available"
+    r"\b(?:would|will|could|can|may) not be (?:available|found|located)\b",
 )
 _AGENT_REFUSAL_COMPILED = tuple(re.compile(p, re.IGNORECASE) for p in _AGENT_REFUSAL_PATTERNS)
 
