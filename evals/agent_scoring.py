@@ -52,7 +52,7 @@ _AGENT_REFUSAL_PATTERNS: tuple[str, ...] = (
     # missed: "could not be determined", "cannot be provided", "I cannot
     # provide", "could not be answered".
     r"\b(?:could not|couldn't|cannot|can't|can not) (?:be )?(?:determined?|answered|answer|"
-    r"provided?|identified|identify|established|establish)\b",
+    r"provided?|identified|identify|established|establish|confirm(?:ed)?|verif(?:y|ied))\b",
     # "no relevant information ... could be found", "no information was found"
     r"\bno (?:relevant |specific |such |public(?:ly available)? |reliable )?"
     r"(?:information|details?|data|records?)\b.{0,100}?\b(?:found|available|located|exists?)\b",
