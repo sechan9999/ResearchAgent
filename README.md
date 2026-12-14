@@ -52,7 +52,8 @@ cp .env.example .env   # add your API keys
 `.env` keys needed:
 
 ```
-OPENAI_API_KEY=sk-...
+GOOGLE_API_KEY=...          # research agent (Gemini), or Vertex AI: see .env.example
+OPENAI_API_KEY=sk-...       # RAG pipeline and RAGAS judge
 TAVILY_API_KEY=tvly-...
 LANGCHAIN_API_KEY=ls__...   # optional, for tracing
 ```
@@ -153,7 +154,7 @@ The agent thresholds are ours, set before the first agent run, and labelled
 as such in `evals/thresholds.py`.
 
 ```bash
-python agent_eval.py                  # needs OPENAI_API_KEY; no Tavily key
+python agent_eval.py                  # needs Gemini credentials; no Tavily key
 python agent_eval.py --only DS01 FP02 # a few items, gates not applied
 ```
 
@@ -226,5 +227,9 @@ Stated because they change how the numbers should be read:
   grounds, declines and cites honestly, not whether it researches well on the
   open web. Phrase-based scoring can also misread an unusual refusal; the JSON
   output keeps every report so a surprising verdict can be audited.
+- The research agent runs on Gemini (`gemini-2.5-flash` by default). The
+  client ignores `temperature=0` for that model (fixed sampling defaults), so
+  agent scores vary between runs; read a baseline as the spread over several
+  runs, not one number.
 - The corpus is four short documents. The eval set separates grounded behaviour
   from confident behaviour on *this* corpus; it says nothing about scale.

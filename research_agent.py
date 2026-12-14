@@ -28,7 +28,7 @@ from dotenv import load_dotenv
 
 from langchain_core.messages import AnyMessage, SystemMessage, HumanMessage
 from langchain_core.tools import tool
-from langchain_openai import ChatOpenAI
+from langchain_google_genai import ChatGoogleGenerativeAI
 
 from langgraph.graph import StateGraph, END
 from langgraph.graph.message import add_messages
@@ -132,7 +132,12 @@ class AgentState(TypedDict):
 
 TOOLS = [web_search, read_url, python_repl]
 
-llm = ChatOpenAI(model="gpt-4o-mini", temperature=0)
+# Gemini is the agent's default, and agent_eval.py measures this same object,
+# so the eval baseline is the shipped agent. Credentials come from the
+# environment: GOOGLE_API_KEY or GEMINI_API_KEY for the Gemini API, or
+# GOOGLE_GENAI_USE_VERTEXAI=true + GOOGLE_CLOUD_PROJECT for Vertex AI.
+AGENT_MODEL = os.getenv("RESEARCH_AGENT_MODEL", "gemini-2.5-flash")
+llm = ChatGoogleGenerativeAI(model=AGENT_MODEL, temperature=0)
 llm_with_tools = llm.bind_tools(TOOLS)
 
 SYSTEM_PROMPT = """You are an expert research agent. Your job:
