@@ -16,7 +16,10 @@ Usage:
     python agent_eval.py --only DS01 FP02
     python agent_eval.py --out agent_eval_results.json
 
-Requires OPENAI_API_KEY. No Tavily key is needed: search is the fixture.
+Requires Gemini credentials (GOOGLE_API_KEY / GEMINI_API_KEY, or Vertex AI via
+GOOGLE_GENAI_USE_VERTEXAI + GOOGLE_CLOUD_PROJECT). The model is the agent's own
+default (RESEARCH_AGENT_MODEL, gemini-2.5-flash). No Tavily key is needed:
+search is the fixture.
 """
 
 from __future__ import annotations
@@ -71,7 +74,7 @@ def main() -> int:
     parser.add_argument("--out", default="agent_eval_results.json")
     args = parser.parse_args()
 
-    import research_agent as agent  # imported late: needs OPENAI_API_KEY
+    import research_agent as agent  # imported late: builds the Gemini client
 
     items = [i for i in AGENT_EVAL_SET if not args.only or i["id"] in args.only]
     records = []
@@ -93,7 +96,7 @@ def main() -> int:
     metrics = summarize(records)
     failures = check_agent(metrics)
 
-    print("\nResearch agent eval")
+    print(f"\nResearch agent eval ({agent.AGENT_MODEL})")
     for key in ("answer_accuracy", "abstention_recall", "false_abstention_rate",
                 "citation_grounding_rate", "fabricated_citations",
                 "fabricated_fetches", "dead_sources_listed"):
@@ -109,7 +112,8 @@ def main() -> int:
         print(f"  run errors: {errors}")
 
     with open(args.out, "w", encoding="utf-8") as f:
-        json.dump({"metrics": metrics, "failures": failures, "records": records},
+        json.dump({"model": agent.AGENT_MODEL, "metrics": metrics,
+                   "failures": failures, "records": records},
                   f, indent=2, ensure_ascii=False)
     print(f"\nWrote {args.out}")
 
