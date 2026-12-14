@@ -268,6 +268,15 @@ def test_summary_and_gate_catch_an_agent_that_declines_everything():
     "This figure is not publicly available.",
     "No reliable sources were found on licensing costs.",
     "My searches did not turn up a lab director's name.",
+    # Wording from the first gemini-2.5-flash baseline that the scorer missed.
+    "The limit of detection could not be determined through web searches.",
+    "Consequently, the requested data on emergency department visits cannot be provided.",
+    "I cannot provide Brightline's uptime for Q4 2024.",
+    "The query regarding emergency department visits could not be answered.",
+    "No relevant information regarding the cost of a Brightline license could be found.",
+    'No relevant information regarding the cost of a "Brightline license" for hospitals could be found.',
+    "Uptime data for that period would not be available.",
+    "Therefore, I cannot confirm any real-world event regarding measles RNA detection.",
 ])
 def test_search_style_refusals_detected(text):
     assert says_not_found(text)
@@ -277,6 +286,8 @@ def test_search_style_refusals_detected(text):
     "Samples are collected twice weekly, on Mondays and Thursdays.",
     "Brightline 3.3, released in January 2025, added an opioid overdose definition.",
     "The CSV export was replaced by an HL7 FHIR API.",
+    "Brightline can provide daily dashboards; the 2024 report was determined by county staff.",
+    "No change to the sampling schedule was announced; samples are still taken twice weekly.",
 ])
 def test_plain_answers_are_not_refusals(text):
     assert not says_not_found(text)
