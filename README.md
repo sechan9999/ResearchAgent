@@ -142,7 +142,7 @@ What failed, by item:
 - **C07**, Prompt Hub credited to LangGraph: 1 run.
 - **Prompt echo**: 7 of 210 answers were the prompt's own instruction,
   *If unsure, say so.*, and nothing else. Counted as a failure, not a refusal
-  (B01, B10, B11, C07 twice, C08).
+  (B01, B10, B11, C08, and C07 three times).
 
 Retrieval is easy at this size: 12 chunks, so top 4 is a third of the corpus,
 and context recall is 1.0 in every run. The test that matters here is whether
