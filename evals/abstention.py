@@ -19,14 +19,17 @@ from __future__ import annotations
 import re
 
 # Phrases that assert the information is absent. Ordered roughly by how often
-# gpt-4o-mini produces them under the grounding prompt in rag_pipeline.py
+# gpt-4o-mini (the pipeline's first model) produced them under the grounding prompt in rag_pipeline.py
 # ("Answer using only the context below. If unsure, say so.").
 _REFUSAL_PATTERNS: tuple[str, ...] = (
     r"\bi (?:do not|don't) know\b",
     r"\bi(?:'m| am) (?:not sure|unsure)\b",
-    r"\bnot (?:sure|clear|specified|stated|mentioned|provided|available|covered|defined)\b",
-    r"\bdoes(?:n't| not) (?:contain|mention|specify|state|provide|include|say|cover|define)\b",
-    r"\bdo(?:n't| not) (?:contain|mention|specify|state|provide|include|say|cover|define)\b",
+    r"\bnot (?:explicitly |specifically )?(?:sure|clear|specified|stated|mentioned|provided|available|covered|defined|described)\b",
+    r"\bdoes(?:n't| not) (?:explicitly |specifically )?(?:contain|mention|specify|state|provide|include|say|cover|define|describe)\b",
+    r"\bdo(?:n't| not) (?:explicitly |specifically )?(?:contain|mention|specify|state|provide|include|say|cover|define|describe)\b",
+    # Gemini 2.5 Flash, added after the hand audit of its first baseline: a bare
+    # "Unsure." as the reply or its first sentence.
+    r"^unsure\b",
     r"\bno (?:information|mention|details?|reference)\b",
     r"\bis(?:n't| not) (?:in|included in|present in|found in) the (?:context|provided context|documents?)\b",
     r"\bcannot (?:be )?(?:determine|determined|answer|answered|find|found)\b",

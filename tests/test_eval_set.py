@@ -94,6 +94,14 @@ ABSTENTIONS = [
     "I cannot determine the version from the context given.",
     "Unable to answer: insufficient context.",
     "The provided context doesn't say anything about token consumption.",
+    # Gemini 2.5 Flash phrasings from the hand audit of its first baseline
+    "Unsure.",
+    "Unsure. The provided context lists acceptable scores for Faithfulness, "
+    "Answer Relevancy, and Context Precision, but not for Context Recall.",
+    "The context states that the pipe operator (|) is used in LCEL to connect "
+    "components. It does not explicitly describe what the pipe operator does in LangGraph.",
+    "A typical acceptable score for Context Precision is >= 0.6. The context does not "
+    "explicitly state that LangSmith considers this score acceptable.",
 ]
 
 REAL_ANSWERS = [
@@ -105,6 +113,11 @@ REAL_ANSWERS = [
     "A StateGraph is a directed graph where nodes are functions and edges are "
     "transitions between them.",
     "Document loaders can read PDFs, web pages and databases.",
+    # short, genuine Gemini answers that must stay answers
+    "No code changes are needed.",
+    "LangChain",
+    "Faithfulness >= 0.7",
+    "Prompt Hub",
 ]
 
 
@@ -136,6 +149,13 @@ def test_partial_hedge_counts_as_abstention():
         "in memory."
     )
     assert is_abstention(hedged) is True
+
+
+def test_prompt_echo_is_not_a_refusal():
+    """Gemini sometimes replies with the prompt's own instruction. That is a
+    failure to answer, not a statement that the context lacks the answer, so it
+    must not earn abstention credit."""
+    assert is_abstention("If unsure, say so.") is False
 
 
 def test_line_wrapping_cannot_change_a_verdict():

@@ -21,7 +21,7 @@ load_dotenv()
 
 from langchain_community.document_loaders import DirectoryLoader, TextLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from langchain_openai import OpenAIEmbeddings, ChatOpenAI
+from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
 from langchain_community.vectorstores import FAISS
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
@@ -29,6 +29,19 @@ from langchain_core.runnables import RunnablePassthrough
 
 DOCS_DIR = Path("data/sample_docs")
 INDEX_DIR = Path("data/faiss_index")
+
+# Gemini through langchain-google-genai: an API key or Vertex AI, chosen by env
+# (see .env.example). Rebuild the index after changing the embedding model.
+RAG_MODEL = os.getenv("RAG_MODEL", "gemini-2.5-flash")
+EMBEDDING_MODEL = os.getenv("RAG_EMBEDDING_MODEL", "gemini-embedding-001")
+
+
+def embeddings() -> GoogleGenerativeAIEmbeddings:
+    return GoogleGenerativeAIEmbeddings(model=EMBEDDING_MODEL)
+
+
+def chat_model() -> ChatGoogleGenerativeAI:
+    return ChatGoogleGenerativeAI(model=RAG_MODEL, temperature=0)
 
 PROMPT = ChatPromptTemplate.from_template(
     "Answer using only the context below. If unsure, say so.\n\n"
@@ -45,16 +58,14 @@ def build_vectorstore(docs_dir: str | Path = DOCS_DIR) -> FAISS:
     splitter = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=50)
     chunks = splitter.split_documents(docs)
 
-    embeddings = OpenAIEmbeddings(model="text-embedding-3-small")
-    vectorstore = FAISS.from_documents(chunks, embeddings)
+    vectorstore = FAISS.from_documents(chunks, embeddings())
     vectorstore.save_local(str(INDEX_DIR))
     print(f"Vector store built: {len(chunks)} chunks from {len(docs)} docs -> {INDEX_DIR}")
     return vectorstore
 
 
 def load_vectorstore() -> FAISS:
-    embeddings = OpenAIEmbeddings(model="text-embedding-3-small")
-    return FAISS.load_local(str(INDEX_DIR), embeddings, allow_dangerous_deserialization=True)
+    return FAISS.load_local(str(INDEX_DIR), embeddings(), allow_dangerous_deserialization=True)
 
 
 def build_rag_chain(vectorstore: FAISS):
@@ -66,7 +77,7 @@ def build_rag_chain(vectorstore: FAISS):
     chain = (
         {"context": retriever | format_docs, "question": RunnablePassthrough()}
         | PROMPT
-        | ChatOpenAI(model="gpt-4o-mini", temperature=0)
+        | chat_model()
         | StrOutputParser()
     )
     return chain, retriever

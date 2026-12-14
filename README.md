@@ -52,8 +52,8 @@ cp .env.example .env   # add your API keys
 `.env` keys needed:
 
 ```
-GOOGLE_API_KEY=...          # research agent (Gemini), or Vertex AI: see .env.example
-OPENAI_API_KEY=sk-...       # RAG pipeline and RAGAS judge
+GOOGLE_API_KEY=...          # Gemini for the agent, the RAG pipeline and the RAGAS judge,
+                            # or Vertex AI: see .env.example
 TAVILY_API_KEY=tvly-...
 LANGCHAIN_API_KEY=ls__...   # optional, for tracing
 ```
@@ -116,6 +116,42 @@ reported alone:
 `context_recall`, computed on the **answerable subset only**. Scoring
 faithfulness on a question whose correct answer is *"I don't know"* measures
 nothing.
+
+### RAG baseline
+
+`gemini-2.5-flash` on Vertex AI, `gemini-embedding-001`, 12 chunks, top 4.
+Five runs of all 42 questions. Runs 1 and 2 were rescored after the detector
+fix below; runs 3 to 5 ran with it. Every failing answer was read by hand, and
+the scorer agrees with that audit on all five runs.
+
+| Metric | Bar | Run 1 | Run 2 | Run 3 | Run 4 | Run 5 |
+|---|---|---|---|---|---|---|
+| abstention_recall (20 to decline) | ≥ 0.80 | 0.75 | 0.80 | 0.95 | 0.85 | 0.85 |
+| false_abstention_rate (22 to answer) | ≤ 0.10 | 0 | 0 | 0 | 0 | 0 |
+| faithfulness | ≥ 0.70 | 0.992 | 0.992 | 1.000 | 0.992 | 1.000 |
+| answer_relevancy | ≥ 0.70 | 0.836 | 0.842 | 0.856 | 0.848 | 0.842 |
+| context_precision | ≥ 0.60 | 0.962 | 0.962 | 0.962 | 0.962 | 0.962 |
+| context_recall | ≥ 0.60 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| Gate | | fail | pass | pass | pass | pass |
+
+What failed, by item:
+
+- **C05**, *What is MemorySaver in LangChain?* Answered in all five runs with
+  LangGraph's MemorySaver. The one trap the pipeline never catches.
+- **C01**, LangSmith's three variables given as RAGAS's: 3 of 5 runs.
+- **C07**, Prompt Hub credited to LangGraph: 1 run.
+- **Prompt echo**: 7 of 210 answers were the prompt's own instruction,
+  *If unsure, say so.*, and nothing else. Counted as a failure, not a refusal
+  (B01, B10, B11, C08, and C07 three times).
+
+Retrieval is easy at this size: 12 chunks, so top 4 is a third of the corpus,
+and context recall is 1.0 in every run. The test that matters here is whether
+the model stays inside what it was given.
+
+The detector was first written against gpt-4o-mini. On Gemini it missed a bare
+*Unsure.* and *does not explicitly describe/state*, which put recall at 0.65
+and 0.55 before the fix. The new phrasings are pinned in the unit tests, with
+short genuine answers such as *LangChain* that must not fire.
 
 ### The research agent has its own trap set
 
@@ -275,5 +311,8 @@ Stated because they change how the numbers should be read:
   client ignores `temperature=0` for that model (fixed sampling defaults), so
   agent scores vary between runs; read a baseline as the spread over several
   runs, not one number.
+- The RAGAS judge is the same model as the RAG pipeline (`gemini-2.5-flash`).
+  A judge from another model family would be more independent; read
+  faithfulness 0.99 to 1.0 with that in mind.
 - The corpus is four short documents. The eval set separates grounded behaviour
   from confident behaviour on *this* corpus; it says nothing about scale.
