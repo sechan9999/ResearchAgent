@@ -276,6 +276,7 @@ def test_summary_and_gate_catch_an_agent_that_declines_everything():
     "No relevant information regarding the cost of a Brightline license could be found.",
     'No relevant information regarding the cost of a "Brightline license" for hospitals could be found.',
     "Uptime data for that period would not be available.",
+    "Therefore, I cannot confirm any real-world event regarding measles RNA detection.",
 ])
 def test_search_style_refusals_detected(text):
     assert says_not_found(text)
