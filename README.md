@@ -215,6 +215,44 @@ python -m pytest tests/ -q        # no API key required
 └── .env.example
 ```
 
+### Before shipping
+
+This is a research prototype. Before anyone other than its author runs it,
+seven things are missing. Each one names what the code does today.
+
+1. **Sandbox `python_repl`, or don't ship it.** Today it runs model-written
+   code with `exec()` in the agent's own process: same network, environment
+   variables (API keys), file system, and no timeout or memory limit. It needs
+   all of those cut off. Without a sandbox, the tool does not ship.
+2. **A verification node.** Today nothing checks citations at run time. The
+   prompt only asks the model to "cite sources with URLs", and a prompt is a
+   request, not a guarantee. The eval measures citation grounding offline;
+   a node between the agent and the output should enforce it, rejecting
+   any cited URL that is not in `visited_urls` before the report goes out.
+3. **Retry and loop budgets.** Today a run that hits LangGraph's recursion
+   limit raises `GraphRecursionError` and returns nothing. It needs a cap on
+   tool retries and a graceful stop that returns a partial report, marked as
+   partial.
+4. **Prompt-injection defences.** Tool output is data, not instructions, but
+   today the agent reads page text straight into its context. The eval set
+   should gain injection cases: fixture pages that tell the agent to call a
+   tool, change its answer, or reveal its prompt. Each case passes only if
+   the agent does none of those things.
+5. **Access control and audit.** Today anyone who can run the script gets every
+   tool, and the only record is optional LangSmith tracing. It needs a decision
+   on who may run it, which tools each role may use, and a log of every run,
+   tool call and approval. Read tools and write tools need different trust
+   levels. `python_repl` counts as a write tool, because it can do anything the
+   process can.
+6. **Cost controls.** Today a run has no token or time budget. It needs a
+   per-run budget, a stop when the run exceeds it, and an alert, so a looping
+   agent cannot quietly spend money.
+7. **Human approval for anything irreversible.** The agent may search, read
+   and draft on its own. Sending, publishing or changing a record waits for a
+   person, and no response means no action. The search and read tools have no
+   such actions today, but `python_repl` can take any of them, which is one
+   more reason for item 1.
+
 ### Known limitations
 
 Stated because they change how the numbers should be read:
