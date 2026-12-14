@@ -30,6 +30,8 @@ User query
 
 `read_url` uses an in-session dict cache (`_url_cache`). If the agent tries to read a URL it already fetched, it gets the cached text instantly — no duplicate HTTP requests.
 
+A page that returns HTTP 200 but has no readable text (JS-only shell, login wall, empty body) is treated as a failed fetch: `read_url` returns an error and does not cache it, so it never appears in `visited_urls` or the report's source list. The cutoff (`MIN_READABLE_CHARS` in `fetch_validation.py`, 200 chars) is a placeholder to be tuned on the eval set.
+
 ## Tracing (LangSmith)
 
 Every node, tool call, and LLM invocation is automatically traced. Set these env vars and open [smith.langchain.com](https://smith.langchain.com) to inspect runs:
