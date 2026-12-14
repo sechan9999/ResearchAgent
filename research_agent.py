@@ -218,8 +218,10 @@ def research(topic: str, thread_id: str | None = None) -> dict:
 
     config = {"configurable": {"thread_id": thread_id or f"research-{uuid.uuid4()}"}}
     final = graph.invoke(initial, config=config)
+    # .text, not .content: after tool calls Gemini returns content as a list of
+    # blocks (text plus signatures); .text joins the text parts into a string.
     return {
-        "report_body": final["messages"][-1].content,
+        "report_body": str(final["messages"][-1].text),
         "visited_urls": list(final.get("visited_urls", [])),
     }
 
