@@ -43,8 +43,16 @@ def embeddings() -> GoogleGenerativeAIEmbeddings:
 def chat_model() -> ChatGoogleGenerativeAI:
     return ChatGoogleGenerativeAI(model=RAG_MODEL, temperature=0)
 
+# The first prompt ended with "If unsure, say so." Gemini sometimes replied
+# with that sentence alone, and it answered questions that pinned a feature on
+# the wrong product (MemorySaver "in LangChain"). This version names both cases.
 PROMPT = ChatPromptTemplate.from_template(
-    "Answer using only the context below. If unsure, say so.\n\n"
+    "Answer the question using only the context below.\n"
+    "If the context does not answer the question exactly as asked, reply that "
+    "the context does not say. That includes a question that places a feature, "
+    "setting or number in a different product than the context does: do not "
+    "answer with the other product's details.\n"
+    "Reply with the answer itself, not with these instructions.\n\n"
     "Context:\n{context}\n\n"
     "Question: {question}"
 )
