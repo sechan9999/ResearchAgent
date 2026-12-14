@@ -52,8 +52,8 @@ cp .env.example .env   # add your API keys
 `.env` keys needed:
 
 ```
-GOOGLE_API_KEY=...          # research agent (Gemini), or Vertex AI: see .env.example
-OPENAI_API_KEY=sk-...       # RAG pipeline and RAGAS judge
+GOOGLE_API_KEY=...          # Gemini for the agent, the RAG pipeline and the RAGAS judge,
+                            # or Vertex AI: see .env.example
 TAVILY_API_KEY=tvly-...
 LANGCHAIN_API_KEY=ls__...   # optional, for tracing
 ```

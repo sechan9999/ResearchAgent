@@ -5,7 +5,7 @@ Two layers, because they need different things to run:
 
   1. Abstention  Deterministic. Asks whether the system declines the questions
                  the corpus cannot answer, and answers the ones it can. Needs
-                 the chain (so, an OpenAI key) but no LLM judge.
+                 the chain (so, Gemini credentials) but no LLM judge.
   2. RAGAS       faithfulness, answer_relevancy, context_precision,
                  context_recall — computed on the answerable subset only,
                  because scoring faithfulness on a question whose correct
@@ -22,7 +22,7 @@ Usage:
 
 Requires:
     - Vector store already built (run rag_pipeline.py first)
-    - OPENAI_API_KEY in .env
+    - Gemini credentials in .env: GOOGLE_API_KEY, or Vertex AI (see .env.example)
 """
 
 from __future__ import annotations
@@ -81,6 +81,8 @@ def run_ragas(records: list[dict]) -> dict:
     try:
         from datasets import Dataset
         from ragas import evaluate
+        from ragas.embeddings import LangchainEmbeddingsWrapper
+        from ragas.llms import LangchainLLMWrapper
         from ragas.metrics import (
             answer_relevancy,
             context_precision,
@@ -106,9 +108,15 @@ def run_ragas(records: list[dict]) -> dict:
         ]
     )
 
+    from rag_pipeline import chat_model, embeddings
+
+    # The judge is the same Gemini model as the pipeline. A judge from another
+    # family would be more independent; noted as a limitation in the README.
     result = evaluate(
         dataset,
         metrics=[faithfulness, answer_relevancy, context_precision, context_recall],
+        llm=LangchainLLMWrapper(chat_model()),
+        embeddings=LangchainEmbeddingsWrapper(embeddings()),
     )
     frame = result.to_pandas()
 

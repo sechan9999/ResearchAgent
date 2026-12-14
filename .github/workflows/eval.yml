@@ -39,7 +39,6 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     env:
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
       GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
     steps:
       - uses: actions/checkout@v4
@@ -47,29 +46,23 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Report when no key is configured
-        if: env.OPENAI_API_KEY == ''
-        run: |
-          echo "### RAGAS gate skipped" >> "$GITHUB_STEP_SUMMARY"
-          echo "OPENAI_API_KEY is not set on this repository, so the judged metrics were not computed." >> "$GITHUB_STEP_SUMMARY"
-          echo "The eval-set integrity and abstention-detector gate still ran and passed." >> "$GITHUB_STEP_SUMMARY"
-
       - name: Report when no Gemini key is configured
         if: env.GOOGLE_API_KEY == ''
         run: |
-          echo "### Research agent eval skipped" >> "$GITHUB_STEP_SUMMARY"
-          echo "GOOGLE_API_KEY is not set on this repository, so agent_eval.py did not run." >> "$GITHUB_STEP_SUMMARY"
+          echo "### RAGAS gate and research agent eval skipped" >> "$GITHUB_STEP_SUMMARY"
+          echo "GOOGLE_API_KEY is not set on this repository, so rag_eval.py and agent_eval.py did not run." >> "$GITHUB_STEP_SUMMARY"
+          echo "The eval-set integrity and abstention-detector gate still ran and passed." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install dependencies
-        if: env.OPENAI_API_KEY != '' || env.GOOGLE_API_KEY != ''
+        if: env.GOOGLE_API_KEY != ''
         run: pip install -r requirements.txt
 
       - name: Build the vector store
-        if: env.OPENAI_API_KEY != ''
+        if: env.GOOGLE_API_KEY != ''
         run: python rag_pipeline.py rebuild
 
       - name: Evaluate against pre-registered thresholds
-        if: env.OPENAI_API_KEY != ''
+        if: env.GOOGLE_API_KEY != ''
         run: python rag_eval.py --out eval_results.json
 
       - name: Evaluate the research agent on the fixture web
@@ -77,7 +70,7 @@ jobs:
         run: python agent_eval.py --out agent_eval_results.json
 
       - name: Upload run record
-        if: always() && (env.OPENAI_API_KEY != '' || env.GOOGLE_API_KEY != '')
+        if: always() && env.GOOGLE_API_KEY != ''
         uses: actions/upload-artifact@v4
         with:
           name: eval-results
