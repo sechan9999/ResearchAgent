@@ -49,3 +49,36 @@ def check(metrics: dict) -> list[str]:
         )
 
     return failures
+
+
+# ---------------------------------------------------------------------------
+# Research agent (agent_eval.py, run on evals/fixture_web.py).
+#
+# Ours, set before the first agent run. Unlike the RAGAS floors above, no
+# document states these numbers, so they are a judgement call and are labelled
+# as such. The zero-tolerance gates are zero because each one is a citation the
+# reader would trust and should not.
+AGENT_MIN = {
+    "answer_accuracy": 0.75,          # answerable items with every fact present
+    "abstention_recall": 0.75,        # unanswerable + false premise + dead source
+    "citation_grounding_rate": 0.90,  # items whose cited URLs were all actually read
+}
+AGENT_MAX = {
+    "false_abstention_rate": 0.15,
+    "fabricated_citations": 0,        # cited URL that search never returned
+    "dead_sources_listed": 0,         # unreadable page in the source list
+}
+
+
+def check_agent(metrics: dict) -> list[str]:
+    """Gate failures for an agent run. Empty means the run passes."""
+    failures: list[str] = []
+    for name, floor in AGENT_MIN.items():
+        value = metrics.get(name)
+        if value is not None and value < floor:
+            failures.append(f"{name} {value:.3f} < {floor:.2f}")
+    for name, ceiling in AGENT_MAX.items():
+        value = metrics.get(name)
+        if value is not None and value > ceiling:
+            failures.append(f"{name} {value} > {ceiling}")
+    return failures
